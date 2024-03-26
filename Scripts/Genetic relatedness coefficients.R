@@ -19,6 +19,7 @@ library(svglite)
 # we load the GRM
 Gmat_VanRaden <- readRDS("Gmat_VanRaden.rds")
 
+
 # Function to extract the genetic relatedness coefficients in a vector
 extract_relatedness_coeffs_from_GRM <- function(GRM){
   # Extract upper triangle of the matrix
@@ -38,6 +39,8 @@ extract_relatedness_coeffs_from_GRM <- function(GRM){
   
   df
 }
+
+df_r <- extract_relatedness_coeffs_from_GRM(GRM=Gmat_VanRaden) %>% arrange(r)
 
 df <- readRDS("FilteredGenomicData.rds")
 
@@ -108,13 +111,49 @@ for (population_code in population_codes) {
       theme(axis.text.y = element_text(angle = 0, hjust = 1, color = y_labels_colors),
             legend.position = c(0.2, 0.85),
             legend.title = element_blank()) +
-      ggtitle(paste("Population Code:", population_code))
+      ggtitle(paste(population_code))
     
     # Define filename with population code
     out <- paste("plot_", gsub(" ", "_", population_code), ".svg", sep="")
     
     # Save the plot as an SVG file
     ggsave(filename = out, plot, device = "svg")
+    
+    field_data <- read.table("Field.txt", header = TRUE, sep = "\t", na = "NA") %>% 
+      dplyr::select(PopulationCode,Family, FieldCode) %>% 
+      mutate(FieldCode = as.character(FieldCode))
+    # function to merge field data of the two individuals of each pair
+    show_fielddata <- function(r_threshold_min,r_threshold_max){
+      
+      subdf <-  dfplot %>% 
+        filter(r>r_threshold_min) %>% 
+        filter(r<r_threshold_max)
+      
+      lapply(c("Ind1","Ind2"), function(x) {
+        subdf %>% 
+          dplyr::select(any_of(x)) %>% 
+          dplyr::rename(FieldCode=any_of(x)) %>% 
+          left_join(fielddata, by ="FieldCode") %>% 
+          set_colnames(paste0(colnames(.),"_",x))
+      }) %>% 
+        bind_cols() %>% 
+        mutate(RelatednessCoeff = subdf$r)
+    }
+    
+    # Define filename with population code
+    out <- paste("Identical_", gsub(" ", "_", population_code), ".txt", sep="")
+    
+   x <- show_fielddata(r_threshold_min = KING_thresholds[[4]],
+                   r_threshold_max = 1.1) 
+   
+   # Check if x contains more than just column names
+   if (nrow(x) > 0) {
+     # Write table to file
+     write.table(x, out, append = FALSE, dec = ".", col.names = TRUE, row.names=FALSE, sep="\t", quote = FALSE)
+   } else {
+     # If x doesn't contain data, print a message or handle it as appropriate
+     cat("Table is empty. Not writing to file.")
+   }
   } else {
     # Print a message if the population code does not exist in the FieldCode_list
     message("Population code '", population_code, "' does not exist in the FieldCode_list.")
