@@ -1,0 +1,9 @@
+name: angsd
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - angsd=0.933
+  - htslib
+  - libdeflate
