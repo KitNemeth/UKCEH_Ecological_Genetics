@@ -1,0 +1,652 @@
+---
+title: "09642 Recognising Scots Pine Pinus sylvestris as an English native tree"
+author: "Krisztian Nemeth"
+date: "2025-11-26"
+output: html_document
+---
+
+# 1. Setup
+
+```{r setup, echo=TRUE, results='hide'}
+# Load/install packages
+packages <- c(
+  "ggplot2", "plotly", "data.table", "scales", "reshape2",
+  "dplyr", "leaflet", "leaflet.minicharts", "RColorBrewer",
+  "rmarkdown", "vcfR", "adegenet", "maps", "scatterpie",
+  "hierfstat"
+)
+
+installed <- packages %in% rownames(installed.packages())
+if(any(!installed)) install.packages(packages[!installed])
+lapply(packages, library, character.only = TRUE)
+```
+
+# 2. Diversity measures (GB)
+
+```{r diversity_gb}
+# Load VCF and convert to genind
+vcf_gb <- read.vcfR("C:/Users/krinem/OneDrive - UKCEH/Natural England Pines/17032025_genotypes_filter_nosib.vcf")
+my_genind <- vcfR2genind(vcf_gb)
+
+# Load metadata / populations
+keyfile <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/Keyfile_17032025_genotypes_filter_nosib.txt",
+  header = TRUE, sep = "\t", quote = ""
+)
+
+# Assign populations
+pop(my_genind) <- keyfile$Population[match(indNames(my_genind), keyfile$Taxa)]
+
+# Convert genind to hierfstat format
+hf_data <- genind2hierfstat(my_genind)
+
+# Keep populations with ≥ 8 individuals
+pop_counts <- table(pop(my_genind))
+pop_keep <- names(pop_counts[pop_counts >= 8])
+hf_data_filtered <- hf_data[hf_data$pop %in% pop_keep, ]
+hf_data_filtered$pop <- factor(hf_data_filtered$pop)
+
+# Calculate Hs, Ho, FIS per population
+bs <- basic.stats(hf_data_filtered)
+
+Hs_mean <- colMeans(bs$Hs, na.rm = TRUE)
+Ho_mean <- colMeans(bs$Ho, na.rm = TRUE)
+FIS_mean <- colMeans(bs$Fis, na.rm = TRUE)
+
+het_df <- data.frame(
+  Population = colnames(bs$Hs),
+  Hs = Hs_mean,
+  Ho = Ho_mean,
+  FIS = FIS_mean
+)
+
+# Plot Hs
+ggplot(het_df, aes(x = reorder(Population, Hs), y = Hs)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  labs(title = "Expected Heterozygosity (Hs) per Population",
+       x = "Population", y = "Hs Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 0.5, size = 7))
+
+# Plot Ho
+ggplot(het_df, aes(x = reorder(Population, Ho), y = Ho)) +
+  geom_bar(stat = "identity", fill = "darkgreen") +
+  labs(title = "Observed Heterozygosity (Ho) per Population",
+       x = "Population", y = "Ho Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 0.5, size = 7))
+
+# Plot FIS
+ggplot(het_df, aes(x = reorder(Population, FIS), y = FIS)) +
+  geom_bar(stat = "identity", fill = "firebrick") +
+  labs(title = "Inbreeding Coefficient (FIS) per Population",
+       x = "Population", y = "FIS Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 0.5, size = 7))
+```
+
+# 3. Diversity measures (Europe)
+
+```{r diversity_europe}
+# Read metadata
+Keyfile_eur <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/Keyfile_Merged_Europe_UK_Filter_noSib.txt",
+  header = TRUE, sep = "\t", quote = ""
+)
+
+# Read VCF and convert to genind
+vcf_eur <- read.vcfR("C:/Users/krinem/OneDrive - UKCEH/Natural England Pines/Merged_Europe_UK_Filter_noSib__proportional.vcf")
+gen_eur <- vcfR2genind(vcf_eur)
+
+# Assign countries as populations
+pop(gen_eur) <- Keyfile_eur$Country[match(indNames(gen_eur), Keyfile_eur$Taxa)]
+
+# Convert to hierfstat
+hf_data <- genind2hierfstat(gen_eur)
+hf_data$pop <- factor(hf_data$pop)
+
+# Calculate Hs, Ho, FIS per country
+bs <- basic.stats(hf_data)
+
+Hs_mean <- colMeans(bs$Hs, na.rm = TRUE)
+Ho_mean <- colMeans(bs$Ho, na.rm = TRUE)
+FIS_mean <- colMeans(bs$Fis, na.rm = TRUE)
+
+het_df <- data.frame(
+  Country = colnames(bs$Hs),
+  Hs = Hs_mean,
+  Ho = Ho_mean,
+  FIS = FIS_mean
+)
+
+# Plot Hs
+ggplot(het_df, aes(x = reorder(Country, Hs), y = Hs)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  labs(title = "Expected Heterozygosity (Hs) per Country",
+       x = "Country", y = "Hs Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
+
+# Plot Ho
+ggplot(het_df, aes(x = reorder(Country, Ho), y = Ho)) +
+  geom_bar(stat = "identity", fill = "darkgreen") +
+  labs(title = "Observed Heterozygosity (Ho) per Country",
+       x = "Country", y = "Ho Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
+
+# Plot FIS
+ggplot(het_df, aes(x = reorder(Country, FIS), y = FIS)) +
+  geom_bar(stat = "identity", fill = "firebrick") +
+  labs(title = "Inbreeding Coefficient (FIS) per Country",
+       x = "Country", y = "FIS Value") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
+```
+
+# 4. PCA (GB)
+
+```{r pca_gb}
+# Read metadata
+Keyfile_gb <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/Keyfile_17032025_genotypes_filter_nosib.txt",
+  header = TRUE, sep = "\t", quote = ""
+)
+
+# Read VCF and convert to genind
+vcf_gb <- read.vcfR("C:/Users/krinem/OneDrive - UKCEH/Natural England Pines/17032025_genotypes_filter_nosib.vcf")
+gen_gb <- vcfR2genind(vcf_gb)
+
+# Handle missing data and run PCA
+geno_gb <- tab(gen_gb, NA.method = "mean")   # replace NAs with locus mean
+pca_gb <- dudi.pca(geno_gb, scale = TRUE, scannf = FALSE, nf = 3)
+
+# Create PCA dataframe
+pc_df_gb <- data.frame(
+  FID = rownames(pca_gb$li),
+  PC1 = pca_gb$li[,1],
+  PC2 = pca_gb$li[,2],
+  PC3 = pca_gb$li[,3]
+)
+
+# Merge with metadata
+merged_data_gb <- merge(pc_df_gb, Keyfile_gb, by.x = "FID", by.y = "Taxa", all.x = TRUE)
+
+# Plot PCA with ggplot2
+p_gb <- ggplot(merged_data_gb, aes(x = PC1, y = PC2, color = Source)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(
+    x = paste0("PC1 (", round(pca_gb$eig[1]/sum(pca_gb$eig)*100,2), "%)"),
+    y = paste0("PC2 (", round(pca_gb$eig[2]/sum(pca_gb$eig)*100,2), "%)"),
+    title = "PCA of GB Pinus sylvestris"
+  ) +
+  theme_minimal()
+
+# Interactive Plotly
+interactive_plot_gb <- ggplotly(p_gb, originalData = FALSE)
+interactive_plot_gb
+
+# Optional SVG export
+svg("pca_gb.svg")
+print(p_gb)
+dev.off()
+```
+
+# 5. PCA (Europe)
+
+```{r pca_europe}
+# Read metadata
+Keyfile_eur <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/Keyfile_Merged_Europe_UK_Filter_noSib.txt",
+  header = TRUE, sep = "\t", quote = ""
+)
+
+# Read VCF and convert to genind
+vcf_eur <- read.vcfR("C:/Users/krinem/OneDrive - UKCEH/Natural England Pines/Merged_Europe_UK_Filter_noSib__proportional.vcf")
+gen_eur <- vcfR2genind(vcf_eur)
+
+# Handle missing data and run PCA
+geno_eur <- tab(gen_eur, NA.method = "mean")
+pca_eur <- dudi.pca(geno_eur, scale = TRUE, scannf = FALSE, nf = 3)
+
+# Create PCA dataframe
+pc_df_eur <- data.frame(
+  FID = rownames(pca_eur$li),
+  PC1 = pca_eur$li[,1],
+  PC2 = pca_eur$li[,2],
+  PC3 = pca_eur$li[,3]
+)
+
+# Merge with metadata
+merged_data_eur <- merge(pc_df_eur, Keyfile_eur, by.x = "FID", by.y = "Taxa", all.x = TRUE)
+
+# Define color groups
+merged_data_eur$ColourGroup <- ifelse(
+  merged_data_eur$Country %in% c("Caledonian pinewoods", "Natural England samples"),
+  merged_data_eur$Country,
+  "Continental Europe"
+)
+
+# Define colors
+pal <- c(
+  "Caledonian pinewoods"    = "#1f78b4",
+  "Natural England samples" = "#33a02c",
+  "Continental Europe"      = "grey50"
+)
+
+# Plot PCA
+p_eur <- ggplot(merged_data_eur, aes(x = PC1, y = PC2, color = ColourGroup)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(
+    x = paste0("PC1 (", round(pca_eur$eig[1]/sum(pca_eur$eig)*100,2), "%)"),
+    y = paste0("PC2 (", round(pca_eur$eig[2]/sum(pca_eur$eig)*100,2), "%)"),
+    title = "PCA of European Pinus sylvestris"
+  ) +
+  scale_color_manual(values = pal) +
+  theme_minimal()
+
+# Interactive Plotly
+interactive_plot_eur <- ggplotly(p_eur, originalData = FALSE)
+interactive_plot_eur
+
+# Optional SVG export
+svg("pca_eur.svg")
+print(p_eur)
+dev.off()
+```
+
+# 6. fastStructure (GB)
+
+```{r faststructre_gb}
+
+# Read Q-matrix and metadata
+Q <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/data/17032025_genotypes_filter_nosib.6.meanQ",
+  header = FALSE
+)
+
+Populations_data <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/pop_Mother_Native_Filter.txt",
+  header = TRUE, sep = "\t", quote = "", fill = TRUE
+)
+
+# Combine and sort
+tbl <- cbind(Populations_data, Q)
+K <- ncol(Q)
+colnames(tbl)[(ncol(tbl) - K + 1):ncol(tbl)] <- paste0("K", 1:K)
+
+desired_order <- read.csv(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/desired_order_Mother_Native_Filter.txt",
+  header = FALSE
+)[,1]
+
+tbl <- tbl[order(match(tbl$Taxa, desired_order)), ]
+
+# Prepare long format for ggplot
+tbl_long <- reshape2::melt(tbl,
+                 id.vars = c("Taxa", "pop"),
+                 measure.vars = paste0("K", 1:K),
+                 variable.name = "Cluster",
+                 value.name = "Proportion")
+tbl_long$idx <- 1:nrow(tbl)
+
+# Population breaks for vertical lines & labels
+rle_pops <- rle(as.character(tbl$pop))
+breaks <- cumsum(rle_pops$lengths)
+breaks <- breaks[-length(breaks)]
+pop_midpoints <- cumsum(rle_pops$lengths) - rle_pops$lengths/2
+pop_labels <- rle_pops$values
+
+# Colors
+pal <- RColorBrewer::brewer.pal(K, "Set3")
+
+# Interactive ggplot
+p2 <- ggplot(tbl_long, aes(x = idx, y = Proportion, fill = Cluster,
+                           text = paste("Sample:", Taxa,
+                                        "<br>Population:", pop,
+                                        "<br>Cluster:", Cluster,
+                                        "<br>Proportion:", round(Proportion,3)))) +
+  geom_bar(stat = "identity", width = 1) +
+  scale_fill_manual(values = pal) +
+  geom_vline(xintercept = breaks + 0.5, color = "white", size = 0.5) +
+  labs(title = paste("Admixture proportions (K=", K, ")", sep = ""),
+       y = "Ancestry proportion", x = NULL) +
+  theme_minimal() +
+  theme(panel.grid = element_blank())
+
+interactive_plot_gb <- plotly::ggplotly(p2, tooltip = "text") %>%
+  layout(
+    xaxis = list(
+      tickmode = "array",
+      tickvals = pop_midpoints,
+      ticktext = pop_labels,
+      tickangle = -90,
+      tickfont = list(size = 10),
+      automargin = TRUE
+    )
+  )
+
+interactive_plot_gb
+
+# Calculate spacing for base R barplot
+breaks <- c(0, which(tbl$pop[-1] != tbl$pop[-nrow(tbl)]), nrow(tbl))
+spaces <- rep(0, nrow(tbl))
+spaces[breaks[2:(length(breaks)-1)] + 1] <- 2
+
+chart_matrix <- as.matrix(tbl[, (ncol(Populations_data)+1):ncol(tbl)])
+
+out <- "fastStructure_gb.svg"
+svg(out, width = 10, height = 6)
+par(oma = c(4.5, 1, 2, 1), mar = c(7, 3, 2, 7), mgp = c(2, 1, 0), xpd = TRUE)
+
+barplot(
+  t(chart_matrix),
+  col = pal,
+  xaxt = "n",
+  border = NA,
+  xlim = c(0, nrow(tbl)),
+  width = 1,
+  space = spaces,
+  names.arg = rep("", nrow(tbl)),
+  ylab = "Admixture coefficients"
+)
+
+title(main = paste0("K=", K))
+axis(1, line=-0.2,
+     at = breaks[1:(length(breaks)-1)] + ((0:(length(breaks)-2))*2) + ((breaks[2:length(breaks)] - breaks[1:(length(breaks)-1)])/2),
+     lwd=0, lwd.ticks=1,
+     labels=gsub("_"," ", tbl$pop[breaks]),
+     las=2, cex.axis=0.6)
+
+dev.off()
+
+```
+# 7. fastStructure Map (GB)
+```{r fastStructure_map_gb}
+# Calculate mean ancestry per population
+avg_qmatrix <- tbl %>%
+  group_by(pop) %>%
+  summarise(
+    lat = first(lat),
+    lon = first(lon),
+    across(starts_with("K"), mean),
+    .groups = "drop"
+  )
+
+K <- sum(startsWith(colnames(avg_qmatrix), "K"))
+pal <- RColorBrewer::brewer.pal(K, "Set2")
+chart_matrix <- as.matrix(avg_qmatrix[, paste0("K", 1:K)])
+
+# Popup text
+popups <- vapply(1:nrow(avg_qmatrix), function(i) {
+  paste0(
+    "<b>", avg_qmatrix$pop[i], "</b><br>",
+    paste0(paste0("K", 1:K, ": ", round(chart_matrix[i, ], 3)), collapse = "<br>")
+  )
+}, FUN.VALUE = character(1))
+
+# Interactive leaflet map
+interactive_map_gb <- leaflet(avg_qmatrix) %>%
+  addTiles() %>%
+  setView(lng = mean(avg_qmatrix$lon), lat = mean(avg_qmatrix$lat), zoom = 5) %>%
+  addMinicharts(
+    lng = avg_qmatrix$lon,
+    lat = avg_qmatrix$lat,
+    chartdata = chart_matrix,
+    type = "pie",
+    colorPalette = pal,
+    width = 30,
+    height = 30
+  ) %>%
+  addCircleMarkers(
+    lng = avg_qmatrix$lon,
+    lat = avg_qmatrix$lat,
+    radius = 25,
+    color = "transparent",
+    fillOpacity = 0,
+    popup = popups
+  )
+
+interactive_map_gb
+
+# Scatterpie SVG
+world <- map_data("world")
+svg("fastStructure_scatterpie_map_gb.svg")
+ggplot() +
+  geom_polygon(data = world, aes(x = long, y = lat, group = group),
+               fill = "gray95", color = "gray70", linewidth = 0.2) +
+  geom_scatterpie(data = avg_qmatrix, aes(x = lon, y = lat),
+                  cols = paste0("K", 1:K),
+                  pie_scale = 0.8, color = "black", size = 0.3) +
+  coord_fixed(xlim = c(-7, 3), ylim = c(50, 59)) +
+  theme_minimal() + theme(panel.grid = element_blank()) +
+  labs(fill = "Ancestry")
+dev.off()
+```
+
+```{r robustness_check}
+# Maximum ancestry component per population
+
+admix_summary <- avg_qmatrix %>%
+  mutate(
+    MaxAncestry = apply(select(., starts_with("K")), 1, max)
+  )
+
+# Join diversity statistics
+
+admix_diversity <- admix_summary %>%
+  left_join(
+    het_df %>%
+      rename(pop = Population),
+    by = "pop"
+  )
+
+# Max ancestry vs FIS
+
+ggplot(admix_diversity,
+       aes(FIS, MaxAncestry, label = pop)) +
+  geom_point(size = 3) +
+  geom_text(size = 3, nudge_y = 0.01) +
+  theme_minimal() +
+  labs(
+    title = "Relationship between ancestry assignment and inbreeding",
+    x = "Mean FIS",
+    y = "Largest ancestry component"
+  )
+
+# Max ancestry vs Hs
+
+ggplot(admix_diversity,
+       aes(Hs, MaxAncestry, label = pop)) +
+  geom_point(size = 3) +
+  geom_text(size = 3, nudge_y = 0.01) +
+  theme_minimal() +
+  labs(
+    title = "Relationship between ancestry assignment and diversity",
+    x = "Hs",
+    y = "Largest ancestry component"
+  )
+```
+
+# 8. fastStructure (Europe)
+
+```{r fastStructure_europe}
+# Read Q-matrix and metadata
+Q2 <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/data/Merged_Europe_UK_Filter_noSib.7.meanQ",
+  header = FALSE
+)
+
+Populations_data2 <- read.table(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/pop_Merged_Europe_UK_Filtered_Keyfile.txt",
+  header = TRUE, sep = "\t", quote = "", fill = TRUE
+)
+
+# Combine and sort
+tbl2 <- cbind(Populations_data2, Q2)
+K2 <- ncol(Q2)
+colnames(tbl2)[(ncol(tbl2) - K2 + 1):ncol(tbl2)] <- paste0("K", 1:K2)
+
+desired_order2 <- read.csv(
+  "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Native pine shiny/workfiles/desired_order_Mother_Native_Filter.txt",
+  header = FALSE
+)[,1]
+
+tbl2 <- tbl2[order(match(tbl2$Taxa, desired_order2)), ]
+
+tbl_long2 <- reshape2::melt(
+  tbl2,
+  id.vars = c("Taxa", "pop"),
+  measure.vars = paste0("K", 1:K2),
+  variable.name = "Cluster",
+  value.name = "Proportion"
+) %>%
+  mutate(
+    idx = rep(seq_len(nrow(tbl2)), times = K2)
+  )
+
+# Population breaks for vertical lines & labels
+rle_pops2 <- rle(as.character(tbl2$pop))
+breaks2 <- cumsum(rle_pops2$lengths)
+breaks2 <- breaks2[-length(breaks2)]
+pop_midpoints2 <- cumsum(rle_pops2$lengths) - rle_pops2$lengths/2
+pop_labels2 <- rle_pops2$values
+
+# Colors
+pal2 <- RColorBrewer::brewer.pal(K2, "Set3")
+
+# Interactive ggplot
+p2_eur <- ggplot(tbl_long2, aes(x = idx, y = Proportion, fill = Cluster,
+                                text = paste("Sample:", Taxa,
+                                             "<br>Population:", pop,
+                                             "<br>Cluster:", Cluster,
+                                             "<br>Proportion:", round(Proportion,3)))) +
+  geom_bar(stat = "identity", width = 1) +
+  scale_fill_manual(values = pal2) +
+  geom_vline(xintercept = breaks2 + 0.5, color = "white", size = 0.5) +
+  labs(title = paste("Admixture proportions (K=", K2, ")", sep = ""),
+       y = "Ancestry proportion", x = NULL) +
+  theme_minimal() +
+  theme(panel.grid = element_blank())
+
+interactive_plot_eur <- plotly::ggplotly(p2_eur, tooltip = "text") %>%
+  layout(
+    xaxis = list(
+      tickmode = "array",
+      tickvals = pop_midpoints2,
+      ticktext = pop_labels2,
+      tickangle = -90,
+      tickfont = list(size = 10),
+      automargin = TRUE
+    )
+  )
+
+interactive_plot_eur
+
+# Static SVG with base R barplot
+breaks2_full <- c(0, which(tbl2$pop[-1] != tbl2$pop[-nrow(tbl2)]), nrow(tbl2))
+spaces2 <- rep(0, nrow(tbl2))
+spaces2[breaks2_full[2:(length(breaks2_full)-1)] + 1] <- 2
+
+chart_matrix2 <- as.matrix(tbl2[, (ncol(Populations_data2)+1):ncol(tbl2)])
+
+svg("fastStructure_europe.svg", width = 10, height = 6)
+par(oma = c(4.5, 1, 2, 1), mar = c(7, 3, 2, 7), mgp = c(2, 1, 0), xpd = TRUE)
+
+barplot(
+  t(chart_matrix2),
+  col = pal2,
+  xaxt = "n",
+  border = NA,
+  xlim = c(0, nrow(tbl2)),
+  width = 1,
+  space = spaces2,
+  names.arg = rep("", nrow(tbl2)),
+  ylab = "Admixture coefficients"
+)
+
+title(main = paste0("K=", K2))
+axis(1, line = -0.2,
+     at = breaks2_full[1:(length(breaks2_full)-1)] +
+          ((0:(length(breaks2_full)-2))*2) +
+          ((breaks2_full[2:length(breaks2_full)] - breaks2_full[1:(length(breaks2_full)-1)])/2),
+     lwd = 0, lwd.ticks = 1,
+     labels = gsub("_"," ", tbl2$pop[breaks2_full]),
+     las = 2, cex.axis = 0.6)
+
+dev.off()
+```
+
+# 9. fastStructure Map (Europe)
+```{r fastStructure_map_europe}
+# Calculate mean ancestry per population
+avg_qmatrix <- tbl2 %>%
+  group_by(pop) %>%
+  summarise(
+    lat = first(lat),
+    lon = first(lon),
+    across(starts_with("K"), mean),
+    .groups = "drop"
+  )
+
+K2 <- sum(startsWith(colnames(avg_qmatrix), "K"))
+
+# Color palette
+pal <- if (K2 <= 12) {
+  RColorBrewer::brewer.pal(K2, "Set2")
+} else {
+  colorRampPalette(RColorBrewer::brewer.pal(12, "Set2"))(K2)
+}
+
+# Prepare chart matrix
+chart_matrix <- as.matrix(avg_qmatrix[, paste0("K", 1:K2)])
+
+# Popup text
+popups <- vapply(1:nrow(avg_qmatrix), function(i) {
+  paste0(
+    "<b>", avg_qmatrix$pop[i], "</b><br>",
+    paste0(paste0("K", 1:K2, ": ", round(chart_matrix[i, ], 3)), collapse = "<br>")
+  )
+}, FUN.VALUE = character(1))
+
+# Interactive leaflet map
+interactive_map_eur <- leaflet(avg_qmatrix) %>%
+  addTiles() %>%
+  setView(lng = mean(avg_qmatrix$lon), lat = mean(avg_qmatrix$lat), zoom = 4) %>%
+  addMinicharts(
+    lng = avg_qmatrix$lon,
+    lat = avg_qmatrix$lat,
+    chartdata = chart_matrix,
+    type = "pie",
+    colorPalette = pal,
+    width = 30,
+    height = 30
+  ) %>%
+  addCircleMarkers(
+    lng = avg_qmatrix$lon,
+    lat = avg_qmatrix$lat,
+    radius = 25,
+    color = "transparent",
+    fillOpacity = 0,
+    popup = popups
+  )
+
+interactive_map_eur
+
+# Scatterpie map SVG
+world <- map_data("world")
+svg("fastStructure_scatterpie_map_europe.svg", width = 10, height = 6)
+ggplot() +
+  geom_polygon(data = world, aes(x = long, y = lat, group = group),
+               fill = "gray95", color = "gray70", linewidth = 0.2) +
+  geom_scatterpie(data = avg_qmatrix, aes(x = lon, y = lat),
+                  cols = paste0("K", 1:K2),
+                  pie_scale = 0.8, color = "black", size = 0.3) +
+  coord_fixed(xlim = c(-10, 30), ylim = c(35, 72)) +
+  theme_minimal() +
+  theme(panel.grid = element_blank()) +
+  labs(fill = "Ancestry")
+dev.off()
+```
+
+

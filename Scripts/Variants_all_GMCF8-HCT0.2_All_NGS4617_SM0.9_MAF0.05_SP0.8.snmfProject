@@ -1,0 +1,7 @@
+new("snmfProject", snmfProject.file = "Variants_all_GMCF8-HCT0.2_All_NGS4617_SM0.9_MAF0.05_SP0.8.snmfProject", 
+    projDir = "C:/Users/krinem/OneDrive - UKCEH/UKCEH_Ecological_Genetics/Scripts/", 
+    snmfDir = "Variants_all_GMCF8-HCT0.2_All_NGS4617_SM0.9_MAF0.05_SP0.8.snmf/", 
+    input.file = "Variants_all_GMCF8-HCT0.2_All_NGS4617_SM0.9_MAF0.05_SP0.8.geno", 
+    runs = list(), K = integer(0), snmfClass.files = logical(0), 
+    n = integer(0), L = integer(0), creationTime = structure(1772210221.73536, class = c("POSIXct", 
+    "POSIXt")))

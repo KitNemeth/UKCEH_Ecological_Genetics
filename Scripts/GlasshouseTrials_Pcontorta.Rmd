@@ -8,32 +8,26 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
-
-if (!require("ggpubr", quietly = TRUE))
-  install.packages("ggpubr")
-library(ggpubr)
-
-if (!require("ggplot2", quietly = TRUE))
-  install.packages("ggplot2")
-library(ggplot2)
-
-if (!require("ggstats", quietly = TRUE))
-  install.packages("ggstats")
-library(ggstats)
-
-if (!require("tinytex", quietly = TRUE))
-  install.packages("tinytex")
-library(tinytex)
+knitr::opts_chunk$set(
+  echo = TRUE,
+  dev = c("png", "svg"),
+  fig.path = "C:/Users/krinem/OneDrive - UKCEH/Rapid Adaptation scots pine paper/",
+  dpi = 300
+)
 
 knitr::opts_knit$set(root.dir = "C:/Users/krinem/OneDrive - UKCEH")
+
+library(ggplot2)
+library(ggpubr)
+library(ggstats)
+library(tinytex)
 
 ```
 
 ## R Markdown
 
 ```{r}
-GlasshouseTrial_Pcontorta <- read.delim("GlasshouseTrial_Pcontorta.txt")
+GlasshouseTrial_Pcontorta <- read.delim("LP_trialBS_data.txt")
 
 GlasshouseTrial_Pcontorta$Adjusted.Height..mm. <- as.numeric(GlasshouseTrial_Pcontorta$Adjusted.Height..mm.)
 
@@ -53,16 +47,16 @@ GlasshouseTrial_Pcontorta$Collection.site..UK. <- as.factor(GlasshouseTrial_Pcon
 
 my_comparisons <- list( c("Origin", "Plantation"), c("Origin", "Regeneration"), c("Plantation", "Regeneration") )
 
+GlasshouseTrial_Pcontorta2 <- subset(GlasshouseTrial_Pcontorta, Provenance != "Alaska")
 
 ###Height 
 
-TypePlot_Height <- ggplot(GlasshouseTrial_Pcontorta, aes(x=Type, y=Adjusted.Height..mm., fill=Type)) +
+TypePlot_Height <- ggplot(GlasshouseTrial_Pcontorta2, aes(x=Type, y=Adjusted.Height..mm., fill=Type)) +
   geom_boxplot(alpha=0.7) +
   theme(legend.position="none") +
   scale_fill_brewer(palette="Set1") +
   xlab("Seed source") + ylab("Height (mm)") +
-  stat_compare_means(method= "t.test", comparisons = my_comparisons, label.y = c(80, 90, 100), hide.ns = TRUE) +
-  stat_compare_means(method= "anova", label.y = 100)
+  stat_compare_means(method= "t.test", comparisons = my_comparisons, label = "p.signif", label.y = c(80, 90, 100), hide.ns = TRUE)
 TypePlot_Height
 
 ##DBB
@@ -83,14 +77,19 @@ TypePlot_ProportionMortality <- ggplot(GlasshouseTrial_Pcontorta) +
   scale_fill_brewer(palette = "Set1", name="Status")
 TypePlot_ProportionMortality
 
-TypePlot_CountMortality <- ggplot(GlasshouseTrial_Pcontorta) +
+TypePlot_CountMortality <- ggplot(GlasshouseTrial_Pcontorta2) +
   aes(x = Type, fill = Status, by = Type) +
   geom_bar(alpha=0.7) +
-  geom_text(stat = "prop", position = position_stack(.5)) +
       xlab("Type") + ylab("Count") +
-  scale_fill_brewer(palette = "Set1", name="Status")
+  scale_fill_brewer(palette = "Set2", name="Status")
 TypePlot_CountMortality
 
+BS_boxplot<-ggplot(GlasshouseTrial_Pcontorta, aes(x = Provenance, y = GlasshouseTrial_Pcontorta$Number.of.days.from.first.BS, colour=Provenance)) + geom_boxplot() + xlab("Provenance") + ylab("Number of days from first BS") + scale_x_discrete(guide = guide_axis(angle = 45)) + theme(plot.title = element_text(hjust = 0.5), legend.position = "none") + facet_wrap(~ Type, scales = 'free_x')
+BS_boxplot
+
+BB_boxplot<-ggplot(GlasshouseTrial_Pcontorta, aes(x = Provenance, y = GlasshouseTrial_Pcontorta$Number.of.days.from.first.BB, colour=Provenance)) + geom_boxplot() + xlab("Provenance") + ylab("Number of days from first BB")  + scale_x_discrete(guide = guide_axis(angle = 45)) + theme(plot.title = element_text(hjust = 0.5), legend.position = "none") + facet_wrap(~ Type, scales = 'free_x')
+
+BB_boxplot
 
 ```
 ```{r, fig.width=10, fig.height=10, fig.fullwidth=TRUE, echo=FALSE,message=FALSE}
@@ -117,17 +116,28 @@ OriginProvenancePlot_ProportionMortality <- ggplot(GlasshouseTrial_Pcontorta) +
   geom_bar(position = "fill", alpha=0.7) +
   geom_text(stat = "prop", position = position_fill(.5)) +
       xlab("Provenance") + ylab("Proportion") +
-  scale_fill_brewer(palette = "Set1", name="Status") +
-  facet_grid(cols = vars(Type), scales = "free")
+  scale_fill_brewer(palette = "Set2", name="Status") +
+  facet_grid(cols = vars(Type), scales = "free") + 
+  theme(axis.text=element_text(size=14),
+        axis.title=element_text(size=14),
+        legend.text = element_text(size=14),
+        legend.title = element_text(size=14),
+        strip.text = element_text(size = 14)) + 
+  scale_x_discrete(guide = guide_axis(angle = 45))
 OriginProvenancePlot_ProportionMortality
 
 OriginProvenancePlot_CountMortality <- ggplot(GlasshouseTrial_Pcontorta) +
-  aes(x = Provenance, fill = Status, by = Type) +
+  aes(x = Type, fill = Status, by = Type) +
   geom_bar(alpha=0.7) +
-  geom_text(stat = "prop", position = position_stack(.5)) +
-      xlab("Provenance") + ylab("Count") +
-  scale_fill_brewer(palette = "Set1", name="Status") +
-    facet_grid(cols = vars(Type), scales = "free")
+      xlab("Type") + ylab("Count") +
+  scale_fill_brewer(palette = "Set2", name="Status") +
+    facet_grid(cols = vars(Provenance), scales = "free") +
+      scale_x_discrete(drop=FALSE, guide = guide_axis(angle = 45)) +
+   theme(axis.text=element_text(size=14),
+        axis.title=element_text(size=14),
+        legend.text = element_text(size=14),
+        legend.title = element_text(size=14),
+        strip.text = element_text(size = 14)) 
 OriginProvenancePlot_CountMortality
 
 ```

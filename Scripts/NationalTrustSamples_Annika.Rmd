@@ -160,10 +160,10 @@ Keyfile <- read.table("newLEAFgenotypes_Mothers+NationalTrustSamples_Keyfile.txt
 merged_data <- merge(df, Keyfile, by.x = "FID", by.y = "Taxa", row.names = FALSE)
 
 # Convert "Source" column to a factor with specified levels
-merged_data$Source <- factor(merged_data$Source, levels=c("Dale Wood", "Rockforest", "Shieldaig", "Loch Clair", "Beinn Eighe", "Cona Glen", "Glen Loy", "Glen Affric", "Rhidorroch", "Glen Cannich", "Glen Einig", "Coille Coire Chuilc", "Crannach", "Alltnacaillich", "Strath Oykel", "Amat", "Meggernie", "Black Wood", "Rothiemurchus", "Abernethy", "Glen Derry", "Allt Cul", "Ballochbuie", "Glen Tanar", "Sheringham Estate", "Felbrigg Estate"))
+merged_data$Source2 <- factor(merged_data$Source2, levels=c("Ireland", "Scotland", "Norfolk"))
 
 # Subset data based on specific sources
-NationalTrust_data <- subset(merged_data, Source %in% c("Sheringham Estate", "Felbrigg Estate"))
+NationalTrust_data <- subset(merged_data, Source %in% "Norfolk")
 
 # Read eigenvalues file and adjust proportions
 eigen_percent <- read.table("Eigenvalues_newLEAFgenotypes_Mothers+NationalTrustSamples+Irish.txt", row.names = 1, header = TRUE, sep = "\t")
@@ -172,24 +172,28 @@ eigen_percent <- eigen_percent[, "proportion.of.total"]
 
 ```
 
-```{r PC_BritishIsles, fig.cap = "*Figure 2: Genetic Relationships of Scots Pine Trees of the British Isles. Principal Component Analysis plots (PCA) (A) PC1 vs. PC2. (B) PC1 vs. PC3 showing the genetic relationships among 55 Scots pine trees from the British Isles inferred from 5849 SNPs. Each dot on the plot represents an individual tree, coloured by their source population. The distance between dots reflects the degree of genetic difference or similarity, whereas closer dots represent closer genetic relationships. The \"Explained Variance\" score quantifies how effectively the PCA simplifies the genetic information. Putative native samples highlighted by red ellipse.*"}
+```{r PC_BritishIsles, fig.cap = "*Figure 2: Genetic Relationships of Scots Pine Trees of the British Isles. Principal Component Analysis plots (PCA) (A) PC1 vs. PC2. (B) PC1 vs. PC3 showing the genetic relationships among 227 Scots pine trees from the British Isles inferred from 5849 SNPs. Each dot on the plot represents an individual tree, coloured by their source population. The distance between dots reflects the degree of genetic difference or similarity, whereas closer dots represent closer genetic relationships. The \"Explained Variance\" score quantifies how effectively the PCA simplifies the genetic information. Putative native samples highlighted by red ellipse.*"}
 # Create a ggplot2 plot
-PC <- ggplot(merged_data, aes(x = PC1, y = PC2, color = Source)) +
+PC <- ggplot(merged_data, aes(x = PC1, y = PC2, color = Source2)) +
   geom_point() +
   labs(x = paste0("Principal component 1 (", eigen_percent[2], " %)"),
        y = paste0("Principal component 2 (", eigen_percent[3], " %)")) +
-  scale_color_manual(values = c("#513483", "#b6b638", "#5559bb", "#75b550", "#ac46a3", "#5ac27d", "#c9417e", "#43c29e", "#d54662", "#36dee6", "#c75a30", "#7b81eb", "#cc8c33", "#618ad5", "#bbb55c", "#be82d6", "#407930", "#ca69af", "#777222", "#7f2459", "#d08b57", "#da75a0", "#8b371c", "#b34a5e", "#d5574f", "#ad4448")) +
+  scale_color_manual(values = c("#c36785",
+"#9f9244",
+"#7f64b9")) +
   stat_ellipse(data = NationalTrust_data, aes(group = NULL), color = "red", type = "norm") +
   labs(color = "Source")  # Change the legend title to "Classification"
 
 # Convert the ggplot2 plot to an interactive Plotly plot
 interactive_plotPC <- ggplotly(PC, originalData = FALSE)  # Set originalData to FALSE
 
-PC2 <- ggplot(merged_data, aes(x = PC1, y = PC3, color = Source)) +
+PC2 <- ggplot(merged_data, aes(x = PC1, y = PC3, color = Source2)) +
   geom_point() +
   labs(x = paste0("Principal component 1 (", eigen_percent[2], " %)"),
        y = paste0("Principal component 3 (", eigen_percent[4], " %)")) +
-  scale_color_manual(values = c("#513483", "#b6b638", "#5559bb", "#75b550", "#ac46a3", "#5ac27d", "#c9417e", "#43c29e", "#d54662", "#36dee6", "#c75a30", "#7b81eb", "#cc8c33", "#618ad5", "#bbb55c", "#be82d6", "#407930", "#ca69af", "#777222", "#7f2459", "#d08b57", "#da75a0", "#8b371c", "#b34a5e", "#d5574f", "#ad4448")) +
+  scale_color_manual(values = c("#c36785",
+"#9f9244",
+"#7f64b9")) +
   stat_ellipse(data = NationalTrust_data, aes(group = NULL), color = "red", type = "norm") +
   labs(color = "Source")  # Change the legend title to "Classification"
 

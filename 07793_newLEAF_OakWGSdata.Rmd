@@ -1,0 +1,276 @@
+---
+title: "07793_newLEAF_OakWGSdata"
+author: "Krisztian Nemeth"
+date: "2026-03-26"
+output: html_document
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "P:/07793_newLEAF/Workfiles/WP4/Oak/Oak_genotyping/ngsadmix")
+
+library(ggplot2)
+library(reshape2)
+library(RColorBrewer)
+library(plotly)
+library(dplyr)
+library(tidyverse)
+library(svglite)
+
+fig_dir <- "P:/07793_newLEAF/Workfiles/WP4/Oak/Oak_genotyping/Figures"
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+
+```
+
+
+
+## NGSadmix plotting function
+
+```{r ngsadmix-function, echo=FALSE}
+plot_ngsadmix <- function(Kvalue) {
+
+  Qfile <- paste0("admix_K", Kvalue, "-1.qopt")
+  Q <- read.table(Qfile)
+
+Populations_data <- read.table("pop.info.txt", sep = "\t", fill = TRUE, quote = "", comment.char = "")
+desired_order <- read.csv("desired_order.txt", header = FALSE)[,1]
+
+  K <- ncol(Q)
+
+# Now rebuild tbl using the renamed Q
+tbl <- cbind(Populations_data, Q)
+
+# Rename first two columns
+colnames(tbl)[(ncol(tbl) - K + 1):ncol(tbl)] <- paste0("K", 1:K)
+
+colnames(tbl)[1:2] <- c("Taxa", "pop")
+
+  # Order by desired order
+  tbl <- tbl[order(match(tbl$Taxa, desired_order)), ]
+
+  # Long format
+  tbl_long <- reshape2::melt(
+    tbl,
+    id.vars = c("Taxa", "pop"),
+    measure.vars = paste0("K", 1:K),
+    variable.name = "Cluster",
+    value.name = "Proportion"
+  )
+  tbl_long$idx <- 1:nrow(tbl)
+
+  # Population breaks
+  rle_pops <- rle(as.character(tbl$pop))
+  breaks <- cumsum(rle_pops$lengths)
+  breaks <- breaks[-length(breaks)]
+  pop_midpoints <- cumsum(rle_pops$lengths) - rle_pops$lengths/2
+  pop_labels <- rle_pops$values
+
+  # Palette
+  if (K == 1) {
+    pal <- "#1f78b4"
+  } else if (K == 2) {
+    pal <- c("#1f78b4", "#33a02c")
+  } else if (K <= 12) {
+    pal <- RColorBrewer::brewer.pal(K, "Set3")
+  } else {
+    pal <- grDevices::colorRampPalette(RColorBrewer::brewer.pal(12, "Set3"))(K)
+  }
+
+  # Plot
+p <- ggplot(tbl_long, aes(
+  x = idx, y = Proportion, fill = Cluster,
+  text = paste0(
+    "Sample: ", Taxa,
+    "<br>Population: ", pop,
+    "<br>Cluster: ", Cluster,
+    "<br>Proportion: ", round(Proportion, 3)
+  )
+)) +
+  geom_bar(stat = "identity", width = 1) +
+  scale_fill_manual(values = pal) +
+  geom_vline(xintercept = breaks + 0.5, color = "white", linewidth = 0.5) +
+  
+  # ✅ ✅ ADD THIS
+  scale_x_continuous(
+    breaks = pop_midpoints,
+    labels = pop_labels,
+    expand = c(0,0)
+  ) +
+  
+  labs(
+    title = paste0("Admixture proportions (K = ", K, ")"),
+    y = "Ancestry proportion",
+    x = "Population"
+  ) +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1),
+    axis.ticks.x = element_blank()
+  )
+
+# Return both versions
+list(
+  gg = p,
+  plotly = plotly::ggplotly(p, tooltip = "text") %>%
+    layout(
+      xaxis = list(
+        tickmode = "array",
+        tickvals = pop_midpoints,
+        ticktext = pop_labels,
+        tickangle = -90,
+        tickfont = list(size = 10),
+        automargin = TRUE
+      )
+    )
+)
+}
+```
+
+
+# Run admixture plots
+
+```{r admixture-plots, echo=FALSE}
+plot_ngsadmix(2)$plotly
+plot_ngsadmix(3)$plotly
+plot_ngsadmix(4)$plotly
+plot_ngsadmix(5)$plotly
+```
+
+```{r admixture-save-svg, echo=FALSE}
+Ks <- c(2, 3, 4, 5)
+
+for (K in Ks) {
+  res <- plot_ngsadmix(K)
+  
+  ggsave(
+  filename = file.path(fig_dir, paste0("admix_K", K, ".svg")),
+  plot = res$gg,
+  device = svglite,
+  width = 12,
+  height = 4,
+  units = "in"
+)
+}
+```
+
+# PCA plotting function
+
+```{r pcangsd-function, echo=FALSE}
+plot_cov_pca <- function(cov_file,
+                         meta_file,
+                         cov_dir = ".",
+                         title = NULL) {
+  
+  library(plotly)
+  
+  # Build full paths
+  cov_path  <- file.path(cov_dir, cov_file)
+  meta_path <- file.path(cov_dir, meta_file)
+  
+  # ---- Read covariance matrix ----
+  mat <- as.matrix(read.table(cov_path))
+  eig <- eigen(mat)
+  
+  # % variance explained
+  var_exp <- eig$values / sum(eig$values) * 100
+  
+  # ---- Read metadata ----
+  # Must contain 2 tab-separated columns: Taxa, Pop
+  meta <- read.table(meta_path,
+                     header = TRUE,
+                     sep = "\t",
+                     stringsAsFactors = FALSE)
+  
+  # Safety check
+  if (nrow(meta) != nrow(mat)) {
+    stop("Metadata rows do NOT match covariance matrix dimensions for: ",
+         cov_file)
+  }
+  
+  # ---- Combine PCA + metadata in correct order ----
+  df <- data.frame(
+    PC1  = eig$vectors[, 1],
+    PC2  = eig$vectors[, 2],
+    Taxa = meta$Taxa,
+    Pop  = meta$Pop,
+    stringsAsFactors = FALSE
+  )
+  
+  # ---- Generate dynamic colour palette (unlimited colours) ----
+  n_pop <- length(unique(df$Pop))
+palette <- colorspace::qualitative_hcl(
+  n = n_pop,
+  palette = "Dark 3"
+)
+  # ---- Default title if none provided ----
+  if (is.null(title)) title <- cov_file
+  
+  # ---- Interactive Plotly PCA plot ----
+p_gg <- ggplot(df, aes(PC1, PC2, color = Pop)) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = palette) +
+  labs(
+    title = title,
+    x = paste0("PC1 (", round(var_exp[1], 1), "%)"),
+    y = paste0("PC2 (", round(var_exp[2], 1), "%)")
+  ) +
+  theme_minimal()
+
+p_plotly <- ggplotly(p_gg, tooltip = c("color", "x", "y"))
+
+list(
+  gg = p_gg,
+  plotly = p_plotly
+)
+}
+```
+
+# Generate PCA plots
+```{r pca-plots, echo=FALSE}
+cov_dir <- "P:/07793_newLEAF/Workfiles/WP4/Oak/Oak_genotyping/pcangsd"
+
+plot_cov_pca("pcangsd.cov", 
+             "pcangsd.txt",
+             cov_dir,
+             title = "All Samples PCA")$plotly
+
+plot_cov_pca("pcangsd_monkswood.cov", 
+             "pcangsd_monkswood.txt",
+             cov_dir,
+             title = "Monks Wood PCA")$plotly
+
+plot_cov_pca("pcangsd_cree.cov", 
+             "pcangsd_cree.txt",
+             cov_dir,
+             title = "Wood of Cree PCA")$plotly
+
+plot_cov_pca("pcangsd_drum.cov", 
+             "pcangsd_drum.txt",
+             cov_dir,
+             title = "Old Wood of Drum PCA")$plotly
+```
+```{r pca-save-svg, echo=FALSE}
+cov_dir <- "P:/07793_newLEAF/Workfiles/WP4/Oak/Oak_genotyping/pcangsd"
+
+plots <- list(
+  all = plot_cov_pca("pcangsd.cov", "pcangsd.txt", cov_dir, "All Samples PCA"),
+  monks = plot_cov_pca("pcangsd_monkswood.cov", "pcangsd_monkswood.txt", cov_dir, "Monks Wood PCA"),
+  cree = plot_cov_pca("pcangsd_cree.cov", "pcangsd_cree.txt", cov_dir, "Wood of Cree PCA"),
+  drum = plot_cov_pca("pcangsd_drum.cov", "pcangsd_drum.txt", cov_dir, "Old Wood of Drum PCA")
+)
+
+for (nm in names(plots)) {
+  ggsave(
+  filename = file.path(fig_dir, paste0("PCA_", nm, ".svg")),
+  plot = plots[[nm]]$gg,
+  device = svglite,
+  width = 6,
+  height = 6,
+  units = "in"
+)
+
+}
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
